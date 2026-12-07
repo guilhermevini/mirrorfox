@@ -24,7 +24,7 @@ Each browser launches its own tiny `mirrorfox-host` relay (browsers start native
 
 - [x] `mirrorfox-core`: tree model, one-way diff, wire protocol
 - [x] `mirrorfox-host`: native messaging relay
-- [ ] `mirrorfox-app`: menu bar app, socket server, ID mapping
+- [x] `mirrorfox-app`: menu bar app, socket server, ID mapping, sync state machine (first sync asks before deleting Firefox-only bookmarks)
 - [ ] Chrome extension (reads the bookmark tree and streams changes)
 - [ ] Firefox extension (applies changes)
 - [ ] Folder mapping (Bookmarks bar ↔ Bookmarks Toolbar, Other bookmarks ↔ Other Bookmarks)

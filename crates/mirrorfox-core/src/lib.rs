@@ -4,9 +4,11 @@
 //! the Chrome tree with the Firefox tree and returns the [`Op`]s that, applied
 //! in order to Firefox, make it match Chrome.
 
+mod adopt;
 mod diff;
 mod model;
 pub mod protocol;
 
+pub use adopt::{adopt, root_pairs};
 pub use diff::{diff, IdMap};
 pub use model::{Node, Op};

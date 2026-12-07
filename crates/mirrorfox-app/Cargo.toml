@@ -1,0 +1,17 @@
+[package]
+name = "mirrorfox-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tao = "0.38.0"
+tray-icon = "0.28.0"
+mirrorfox-core = { path = "../mirrorfox-core" }
+mirrorfox-host = { path = "../mirrorfox-host" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = "0.3"
