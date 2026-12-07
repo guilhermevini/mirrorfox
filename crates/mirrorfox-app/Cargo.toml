@@ -12,6 +12,7 @@ tao = "0.38.0"
 tray-icon = "0.28.0"
 mirrorfox-core = { path = "../mirrorfox-core" }
 mirrorfox-host = { path = "../mirrorfox-host" }
+libc = "0.2.191"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-foundation = "0.3"

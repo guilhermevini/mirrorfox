@@ -35,7 +35,17 @@ Then load the two extensions (they only need to be loaded once):
 - **Chrome**: open `chrome://extensions`, turn on *Developer mode*, *Load unpacked*, and pick `extensions/chrome`. Its ID is fixed (`extensions/chrome/EXTENSION_ID`), which is what the native host manifest allows.
 - **Firefox**: open `about:debugging#/runtime/this-firefox`, *Load Temporary Add-on*, and pick `extensions/firefox/manifest.json`. Temporary add-ons are removed when Firefox quits. For a permanent install, sign the extension as *unlisted* with [`web-ext sign`](https://extensionworkshop.com/documentation/develop/web-ext-command-reference/#web-ext-sign), or use Firefox Developer Edition / Nightly with `xpinstall.signatures.required` set to `false`.
 
-The menu bar icon shows the status. **The first sync asks before deleting** anything that exists in Firefox but not in Chrome.
+The fox in the menu bar shows what's going on:
+
+| Fox | Meaning |
+| --- | --- |
+| solid | Firefox is in sync with Chrome (the menu says when, and how many changes) |
+| spinning | syncing |
+| faded | waiting for Chrome and/or Firefox (is the extension loaded?) |
+| with a dot | the first sync wants to delete Firefox-only bookmarks: confirm it from the menu |
+| with a "!" | error (details in the menu) |
+
+**The first sync asks before deleting** anything that exists in Firefox but not in Chrome.
 
 To remove everything: `scripts/uninstall.sh`.
 

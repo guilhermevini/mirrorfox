@@ -1,21 +1,35 @@
 mod engine;
 mod hub;
+mod icons;
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use mirrorfox_core::protocol::Browser;
-use tao::event::{Event, StartCause};
+use tao::event::Event;
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 #[cfg(target_os = "macos")]
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, TrayIconBuilder};
+use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use engine::Status;
+use icons::{Look, SPIN_FRAMES};
+
+/// One frame of the spinning fox; a full spin takes SPIN_FRAMES * FRAME.
+const FRAME: Duration = Duration::from_millis(90);
 
 enum UserEvent {
     Menu(MenuEvent),
     Status(Status),
+}
+
+/// Local wall-clock time as "HH:MM".
+fn clock() -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&now, &mut tm) };
+    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
 }
 
 fn status_text(s: &Status) -> String {
@@ -25,9 +39,31 @@ fn status_text(s: &Status) -> String {
             format!("Waiting for {}", names.join(" and "))
         }
         Status::Syncing => "Syncing…".into(),
-        Status::InSync => "Firefox is in sync with Chrome".into(),
+        Status::InSync { changes: 0 } => format!("In sync · checked at {}", clock()),
+        Status::InSync { changes: 1 } => format!("In sync · 1 change at {}", clock()),
+        Status::InSync { changes } => format!("In sync · {changes} changes at {}", clock()),
         Status::NeedsConfirm { removals } => format!("First sync will delete {removals} Firefox-only bookmarks"),
         Status::Error(e) => format!("Error: {e}"),
+    }
+}
+
+fn look_for(s: &Status) -> Look {
+    match s {
+        Status::Waiting(_) => Look::Faded,
+        Status::Syncing => Look::Spin(0),
+        Status::InSync { .. } => Look::Normal,
+        Status::NeedsConfirm { .. } => Look::Badge,
+        Status::Error(_) => Look::Alert,
+    }
+}
+
+fn icon(look: Look) -> Icon {
+    Icon::from_rgba(icons::render(look, icons::SIZE), icons::SIZE, icons::SIZE).expect("valid icon")
+}
+
+fn set_look(tray: &Option<TrayIcon>, look: Look) {
+    if let Some(t) = tray {
+        let _ = t.set_icon_templated(Some(icon(look)));
     }
 }
 
@@ -36,24 +72,13 @@ fn support_dir() -> PathBuf {
     home.join("Library/Application Support/Mirrorfox")
 }
 
-/// A simple template icon: a ring with its left half filled, like a mirror.
-fn icon() -> Icon {
-    const N: u32 = 44;
-    let c = (N as f32 - 1.0) / 2.0;
-    let mut rgba = vec![0u8; (N * N * 4) as usize];
-    for y in 0..N {
-        for x in 0..N {
-            let (dx, dy) = (x as f32 - c, y as f32 - c);
-            let d = (dx * dx + dy * dy).sqrt();
-            let ring = (17.0..=21.0).contains(&d);
-            let half = dx < -1.0 && d <= 12.0;
-            if ring || half {
-                let i = ((y * N + x) * 4) as usize;
-                rgba[i + 3] = 255;
-            }
-        }
-    }
-    Icon::from_rgba(rgba, N, N).expect("valid icon")
+/// The syncing animation. It always finishes a full turn before showing the
+/// next state, so even a sync that takes a few milliseconds is visible.
+struct Spinner {
+    frame: usize,
+    next_tick: Instant,
+    /// State to show once the current turn completes.
+    then: Option<Status>,
 }
 
 fn main() {
@@ -94,17 +119,30 @@ fn main() {
     menu.append_items(&[&status_item, &PredefinedMenuItem::separator(), &sync_item, &confirm_item, &PredefinedMenuItem::separator(), &quit_item])
         .expect("menu");
 
-    let mut tray = None;
+    let mut tray: Option<TrayIcon> = None;
+    let mut spinner: Option<Spinner> = None;
+
+    // Shows a state: icon, menu text, tooltip, confirm button.
+    let (status_handle, confirm_handle) = (status_item.clone(), confirm_item.clone());
+    let show = move |tray: &Option<TrayIcon>, s: &Status| {
+        let text = status_text(s);
+        status_handle.set_text(&text);
+        confirm_handle.set_enabled(matches!(s, Status::NeedsConfirm { .. }));
+        set_look(tray, look_for(s));
+        if let Some(t) = tray {
+            let _ = t.set_tooltip(Some(format!("Mirrorfox: {text}")));
+        }
+    };
+
     event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::Wait;
         match event {
-            Event::NewEvents(StartCause::Init) => {
+            Event::NewEvents(tao::event::StartCause::Init) => {
                 // Create the icon once the loop is running (see tray-icon issue #90).
                 tray = Some(
                     TrayIconBuilder::new()
                         .with_menu(Box::new(menu.clone()))
-                        .with_icon_templated(icon())
-                        .with_tooltip("Mirrorfox")
+                        .with_icon_templated(icon(Look::Faded))
+                        .with_tooltip("Mirrorfox: Waiting for Chrome and Firefox")
                         .with_autosave_name("dev.mirrorfox.tray")
                         .build()
                         .expect("tray icon"),
@@ -114,18 +152,18 @@ fn main() {
                     rl.wake_up();
                 }
             }
-            Event::UserEvent(UserEvent::Status(s)) => {
-                let text = status_text(&s);
-                status_item.set_text(&text);
-                confirm_item.set_enabled(matches!(s, Status::NeedsConfirm { .. }));
-                if let Some(t) = &tray {
-                    let _ = t.set_tooltip(Some(format!("Mirrorfox: {text}")));
+            Event::UserEvent(UserEvent::Status(s)) => match (&mut spinner, s) {
+                (Some(sp), Status::Syncing) => sp.then = None, // still syncing: keep turning
+                (None, s @ Status::Syncing) => {
+                    show(&tray, &s);
+                    spinner = Some(Spinner { frame: 0, next_tick: Instant::now() + FRAME, then: None });
                 }
-            }
+                (Some(sp), s) => sp.then = Some(s), // shown when the turn completes
+                (None, s) => show(&tray, &s),
+            },
             Event::UserEvent(UserEvent::Menu(e)) => {
                 if e.id == quit_item.id() {
                     tray.take();
-                    *control_flow = ControlFlow::Exit;
                     // Exit code 0 tells launchd (KeepAlive.SuccessfulExit = false) not to restart us.
                     std::process::exit(0);
                 } else if e.id == sync_item.id() {
@@ -136,5 +174,24 @@ fn main() {
             }
             _ => {}
         }
+
+        // Advance the animation when its tick is due.
+        if let Some(sp) = &mut spinner {
+            if Instant::now() >= sp.next_tick {
+                sp.frame += 1;
+                sp.next_tick += FRAME;
+                if sp.frame % SPIN_FRAMES == 0 && sp.then.is_some() {
+                    let s = sp.then.take().unwrap();
+                    spinner = None;
+                    show(&tray, &s);
+                } else {
+                    set_look(&tray, Look::Spin(sp.frame % SPIN_FRAMES));
+                }
+            }
+        }
+        *control_flow = match &spinner {
+            Some(sp) => ControlFlow::WaitUntil(sp.next_tick),
+            None => ControlFlow::Wait,
+        };
     })
 }

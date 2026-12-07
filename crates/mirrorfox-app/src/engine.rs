@@ -15,7 +15,8 @@ pub enum Status {
     /// Waiting for these browsers' extensions to connect.
     Waiting(Vec<Browser>),
     Syncing,
-    InSync,
+    /// Firefox matches Chrome; `changes` = ops applied in the cycle that just ended.
+    InSync { changes: usize },
     /// First sync would delete Firefox bookmarks that aren't in Chrome.
     NeedsConfirm { removals: usize },
     Error(String),
@@ -70,6 +71,8 @@ pub struct Engine {
     resync: bool,
     /// The user approved deleting Firefox-only bookmarks on the first sync.
     removals_confirmed: bool,
+    /// Ops sent to Firefox in the current cycle.
+    applied: usize,
 }
 
 impl Engine {
@@ -84,6 +87,7 @@ impl Engine {
             rounds: 0,
             resync: false,
             removals_confirmed: false,
+            applied: 0,
         }
     }
 
@@ -158,6 +162,7 @@ impl Engine {
             return;
         }
         self.rounds = 0;
+        self.applied = 0;
         self.resync = false;
         self.phase = Phase::WantChrome;
         out.push(Out::Status(Status::Syncing));
@@ -236,6 +241,7 @@ impl Engine {
     }
 
     fn apply(&mut self, ops: Vec<Op>, out: &mut Vec<Out>) {
+        self.applied += ops.len();
         match batch(ops) {
             Ok(mut batches) => {
                 out.push(Out::Status(Status::Syncing));
@@ -257,7 +263,7 @@ impl Engine {
         if self.resync {
             self.start(out);
         } else {
-            out.push(Out::Status(Status::InSync));
+            out.push(Out::Status(Status::InSync { changes: self.applied }));
         }
     }
 }
@@ -351,7 +357,7 @@ mod tests {
 
         // Verification pass: Firefox now matches, so we're in sync.
         let out = e.handle(Event::Msg(Browser::Firefox, ToApp::Tree { root: ff_tree(vec![Node::bookmark("f1", "A", "https://a")]) }));
-        assert!(out.contains(&Out::Status(Status::InSync)));
+        assert!(out.contains(&Out::Status(Status::InSync { changes: 1 })));
         assert!(e.persisted().onboarded);
     }
 
@@ -374,7 +380,7 @@ mod tests {
     fn existing_firefox_bookmark_is_adopted_not_duplicated() {
         let mut e = connected();
         let out = until_apply(&mut e, ff_tree(vec![Node::bookmark("f1", "A", "https://a")]));
-        assert!(out.contains(&Out::Status(Status::InSync)));
+        assert!(out.contains(&Out::Status(Status::InSync { changes: 0 })));
         assert_eq!(e.persisted().map.get("c1"), Some(&"f1".to_string()));
     }
 

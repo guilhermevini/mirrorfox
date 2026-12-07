@@ -70,7 +70,13 @@ if [ "$LAUNCH_AGENT" = 1 ]; then
 </dict>
 </plist>
 PLIST
-  launchctl bootout "gui/$(id -u)/dev.mirrorfox.app" 2>/dev/null || true
+  SERVICE="gui/$(id -u)/dev.mirrorfox.app"
+  launchctl bootout "$SERVICE" 2>/dev/null || true
+  # bootout is asynchronous: wait for the old instance to go away before reloading.
+  for _ in $(seq 1 50); do
+    launchctl print "$SERVICE" >/dev/null 2>&1 || break
+    sleep 0.1
+  done
   launchctl bootstrap "gui/$(id -u)" "$PLIST"
   echo "Mirrorfox will now start at login."
 fi
