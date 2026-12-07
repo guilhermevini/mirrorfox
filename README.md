@@ -9,17 +9,22 @@ Chrome is the source of truth. Firefox only reflects it: changes flow one way, C
 ## How it works
 
 ```
-Chrome extension ──native messaging──▶ mirrorfox (Rust, menu bar) ──native messaging──▶ Firefox extension
-   (bookmarks API)                       state + diff engine                              (bookmarks API)
+Chrome ext ──native msg──▶ mirrorfox-host ─┐
+                                           ├─ unix socket ─▶ mirrorfox-app (menu bar: state + diff)
+Firefox ext ◀─native msg── mirrorfox-host ─┘
 ```
 
+Each browser launches its own tiny `mirrorfox-host` relay (browsers start native hosts per extension, so they can't talk to each other directly). The long-lived menu bar app owns the state and runs the diff.
+
 - A small extension in each browser uses the official `bookmarks` WebExtension API, so Mirrorfox never touches `Bookmarks` (Chrome) or `places.sqlite` (Firefox) directly. No risk of corrupting data, and it works while both browsers are open.
-- A Rust host talks to both extensions through native messaging, keeps a local mapping of Chrome IDs to Firefox IDs, and computes the diff.
+- The app keeps a local mapping of Chrome IDs to Firefox IDs and computes the diff.
 - The menu bar icon shows sync status and offers "Sync now".
 
 ## Planned
 
-- [ ] Rust workspace: `mirrorfox-core` (diff/mapping), `mirrorfox-host` (native messaging), `mirrorfox-app` (menu bar)
+- [x] `mirrorfox-core`: tree model, one-way diff, wire protocol
+- [x] `mirrorfox-host`: native messaging relay
+- [ ] `mirrorfox-app`: menu bar app, socket server, ID mapping
 - [ ] Chrome extension (reads the bookmark tree and streams changes)
 - [ ] Firefox extension (applies changes)
 - [ ] Folder mapping (Bookmarks bar ↔ Bookmarks Toolbar, Other bookmarks ↔ Other Bookmarks)

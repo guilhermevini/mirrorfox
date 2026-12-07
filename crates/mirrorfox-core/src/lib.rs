@@ -6,6 +6,7 @@
 
 mod diff;
 mod model;
+pub mod protocol;
 
 pub use diff::{diff, IdMap};
 pub use model::{Node, Op};
