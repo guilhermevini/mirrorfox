@@ -1,6 +1,7 @@
 mod engine;
 mod hub;
 mod icons;
+mod log;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -15,6 +16,7 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use engine::Status;
 use icons::{Look, SPIN_FRAMES};
+use log::log;
 
 /// One frame of the spinning fox; a full spin takes SPIN_FRAMES * FRAME.
 const FRAME: Duration = Duration::from_millis(90);
@@ -24,24 +26,19 @@ enum UserEvent {
     Status(Status),
 }
 
-/// Local wall-clock time as "HH:MM".
-fn clock() -> String {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as libc::time_t;
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&now, &mut tm) };
-    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
-}
-
 fn status_text(s: &Status) -> String {
     match s {
         Status::Waiting(missing) => {
-            let names: Vec<&str> = missing.iter().map(|b| if *b == Browser::Chrome { "Chrome" } else { "Firefox" }).collect();
+            let names: Vec<&str> = missing
+                .iter()
+                .map(|b| if *b == Browser::Chrome { "Chrome" } else { "Firefox" })
+                .collect();
             format!("Waiting for {}", names.join(" and "))
         }
         Status::Syncing => "Syncing…".into(),
-        Status::InSync { changes: 0 } => format!("In sync · checked at {}", clock()),
-        Status::InSync { changes: 1 } => format!("In sync · 1 change at {}", clock()),
-        Status::InSync { changes } => format!("In sync · {changes} changes at {}", clock()),
+        Status::InSync { changes: 0 } => format!("In sync · checked at {}", log::hhmm()),
+        Status::InSync { changes: 1 } => format!("In sync · 1 change at {}", log::hhmm()),
+        Status::InSync { changes } => format!("In sync · {changes} changes at {}", log::hhmm()),
         Status::NeedsConfirm { removals } => format!("First sync will delete {removals} Firefox-only bookmarks"),
         Status::Error(e) => format!("Error: {e}"),
     }
@@ -82,6 +79,8 @@ struct Spinner {
 }
 
 fn main() {
+    log::trim();
+    log!("Mirrorfox {} starting", env!("CARGO_PKG_VERSION"));
     let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     #[cfg(target_os = "macos")]
     event_loop.set_activation_policy(ActivationPolicy::Accessory); // menu bar only, no Dock icon
@@ -102,11 +101,11 @@ fn main() {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
             // Exit successfully so launchd doesn't keep relaunching a duplicate.
-            eprintln!("mirrorfox: already running");
+            log!("already running, exiting");
             std::process::exit(0);
         }
         Err(e) => {
-            eprintln!("mirrorfox: cannot listen on {}: {e}", mirrorfox_host::socket_path().display());
+            log!("cannot listen on {}: {e}", mirrorfox_host::socket_path().display());
             std::process::exit(1);
         }
     }
@@ -114,10 +113,19 @@ fn main() {
     let status_item = MenuItem::new("Waiting for Chrome and Firefox", false, None);
     let sync_item = MenuItem::new("Sync now", true, None);
     let confirm_item = MenuItem::new("Confirm first sync", false, None);
+    let log_item = MenuItem::new("Show log", true, None);
     let quit_item = MenuItem::new("Quit Mirrorfox", true, None);
     let menu = Menu::new();
-    menu.append_items(&[&status_item, &PredefinedMenuItem::separator(), &sync_item, &confirm_item, &PredefinedMenuItem::separator(), &quit_item])
-        .expect("menu");
+    menu.append_items(&[
+        &status_item,
+        &PredefinedMenuItem::separator(),
+        &sync_item,
+        &confirm_item,
+        &PredefinedMenuItem::separator(),
+        &log_item,
+        &quit_item,
+    ])
+    .expect("menu");
 
     let mut tray: Option<TrayIcon> = None;
     let mut spinner: Option<Spinner> = None;
@@ -156,13 +164,18 @@ fn main() {
                 (Some(sp), Status::Syncing) => sp.then = None, // still syncing: keep turning
                 (None, s @ Status::Syncing) => {
                     show(&tray, &s);
-                    spinner = Some(Spinner { frame: 0, next_tick: Instant::now() + FRAME, then: None });
+                    spinner = Some(Spinner {
+                        frame: 0,
+                        next_tick: Instant::now() + FRAME,
+                        then: None,
+                    });
                 }
                 (Some(sp), s) => sp.then = Some(s), // shown when the turn completes
                 (None, s) => show(&tray, &s),
             },
             Event::UserEvent(UserEvent::Menu(e)) => {
                 if e.id == quit_item.id() {
+                    log!("quit from menu");
                     tray.take();
                     // Exit code 0 tells launchd (KeepAlive.SuccessfulExit = false) not to restart us.
                     std::process::exit(0);
@@ -170,6 +183,12 @@ fn main() {
                     hub.dispatch(engine::Event::SyncNow);
                 } else if e.id == confirm_item.id() {
                     hub.dispatch(engine::Event::Confirm);
+                } else if e.id == log_item.id() {
+                    let _ = std::process::Command::new("open")
+                        .arg("-a")
+                        .arg("Console")
+                        .arg(log::path())
+                        .spawn();
                 }
             }
             _ => {}

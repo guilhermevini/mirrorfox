@@ -65,6 +65,8 @@ if [ "$LAUNCH_AGENT" = 1 ]; then
   <key>Label</key><string>dev.mirrorfox.app</string>
   <key>ProgramArguments</key><array><string>$BIN_DIR/mirrorfox-app</string></array>
   <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/Mirrorfox.log</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/Mirrorfox.log</string>
   <!-- Restart after a crash, but not after "Quit Mirrorfox" (exit code 0). -->
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 </dict>

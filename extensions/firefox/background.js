@@ -61,6 +61,7 @@ async function applyOp(op, created) {
 
 async function apply(ops) {
   const created = {};
+  const failed = [];
   applying = true;
   try {
     // Ops must run in order: indexes and placeholders depend on earlier ops.
@@ -71,13 +72,14 @@ async function apply(ops) {
         // Keep going: one bad bookmark shouldn't block the rest. The app
         // re-checks the tree afterwards and reports if Firefox didn't converge.
         console.warn("Mirrorfox: op failed", op, e);
+        failed.push(`${op.op} ${op.id || op.node?.url || op.node?.title || ""}: ${e}`);
       }
     }
   } finally {
     applying = false;
     quietUntil = Date.now() + QUIET_AFTER_APPLY_MS;
   }
-  send({ type: "applied", created });
+  send({ type: "applied", created, failed });
 }
 
 async function handle(msg) {

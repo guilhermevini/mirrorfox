@@ -45,9 +45,7 @@ fn walk(chrome: &Node, ff: &HashMap<&str, &Node>, map: &mut IdMap, used: &mut Ha
     for child in &chrome.children {
         if !map.contains_key(&child.id) {
             let hit = ff_parent.children.iter().find(|f| {
-                !used.contains(&f.id)
-                    && f.url == child.url
-                    && (child.url.is_some() || f.title == child.title)
+                !used.contains(&f.id) && f.url == child.url && (child.url.is_some() || f.title == child.title)
             });
             if let Some(f) = hit {
                 map.insert(child.id.clone(), f.id.clone());
@@ -73,14 +71,30 @@ mod tests {
 
     #[test]
     fn adopts_matching_nodes_so_nothing_is_recreated() {
-        let chrome = Node::folder(CHROME_ROOT, "", vec![Node::folder(CHROME_BAR, "Bar", vec![
-            Node::folder("c10", "Work", vec![Node::bookmark("c11", "A", "https://a")]),
-            Node::bookmark("c12", "B", "https://b"),
-        ])]);
-        let ff = Node::folder("root________", "", vec![Node::folder("toolbar_____", "Toolbar", vec![
-            Node::bookmark("fB", "B", "https://b"),
-            Node::folder("fW", "Work", vec![Node::bookmark("fA", "A", "https://a")]),
-        ])]);
+        let chrome = Node::folder(
+            CHROME_ROOT,
+            "",
+            vec![Node::folder(
+                CHROME_BAR,
+                "Bar",
+                vec![
+                    Node::folder("c10", "Work", vec![Node::bookmark("c11", "A", "https://a")]),
+                    Node::bookmark("c12", "B", "https://b"),
+                ],
+            )],
+        );
+        let ff = Node::folder(
+            "root________",
+            "",
+            vec![Node::folder(
+                "toolbar_____",
+                "Toolbar",
+                vec![
+                    Node::bookmark("fB", "B", "https://b"),
+                    Node::folder("fW", "Work", vec![Node::bookmark("fA", "A", "https://a")]),
+                ],
+            )],
+        );
         let mut map = root_pairs();
         assert_eq!(adopt(&chrome, &ff, &mut map), 3);
         // Only the order differs: one move, nothing created or removed.

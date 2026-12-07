@@ -30,7 +30,10 @@ pub fn read_frame<R: Read>(r: &mut R) -> io::Result<Option<Vec<u8>>> {
 
 pub fn write_frame<W: Write>(w: &mut W, payload: &[u8]) -> io::Result<()> {
     if payload.len() > MAX_TO_BROWSER {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "message exceeds the 1 MiB browser limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "message exceeds the 1 MiB browser limit",
+        ));
     }
     w.write_all(&(payload.len() as u32).to_ne_bytes())?;
     w.write_all(payload)?;
@@ -40,8 +43,8 @@ pub fn write_frame<W: Write>(w: &mut W, payload: &[u8]) -> io::Result<()> {
 /// browser -> app: frames in, one compact JSON line out.
 pub fn relay_to_app<R: Read, W: Write>(browser: &mut R, app: &mut W) -> io::Result<()> {
     while let Some(frame) = read_frame(browser)? {
-        let value: serde_json::Value = serde_json::from_slice(&frame)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&frame).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         serde_json::to_writer(&mut *app, &value)?;
         app.write_all(b"\n")?;
         app.flush()?;
@@ -100,6 +103,9 @@ mod tests {
 
         let mut out = Vec::new();
         relay_to_browser(&b"{\"type\":\"request_tree\"}\n"[..], &mut out).unwrap();
-        assert_eq!(read_frame(&mut out.as_slice()).unwrap().unwrap(), br#"{"type":"request_tree"}"#);
+        assert_eq!(
+            read_frame(&mut out.as_slice()).unwrap().unwrap(),
+            br#"{"type":"request_tree"}"#
+        );
     }
 }

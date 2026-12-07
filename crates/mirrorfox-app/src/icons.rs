@@ -26,8 +26,17 @@ type Pt = (f32, f32);
 // Shapes in a 22x22 unit square, y pointing down.
 // Head with pointed cheek tufts and a narrow snout.
 const HEAD: &[Pt] = &[
-    (3.2, 8.4), (8.0, 6.6), (14.0, 6.6), (18.8, 8.4), (19.6, 11.2), (21.6, 13.4),
-    (16.0, 14.4), (11.0, 20.8), (6.0, 14.4), (0.4, 13.4), (2.4, 11.2),
+    (3.2, 8.4),
+    (8.0, 6.6),
+    (14.0, 6.6),
+    (18.8, 8.4),
+    (19.6, 11.2),
+    (21.6, 13.4),
+    (16.0, 14.4),
+    (11.0, 20.8),
+    (6.0, 14.4),
+    (0.4, 13.4),
+    (2.4, 11.2),
 ];
 /// Light muzzle: a thin cut outlining the lower face, from cheek to nose.
 const MUZZLE_CUT_L: (Pt, Pt) = ((6.6, 14.6), (9.4, 17.4));
@@ -120,7 +129,10 @@ pub fn render(look: Look, size: u32) -> Vec<u8> {
             let mut sum = 0.0;
             for sy in 0..SS {
                 for sx in 0..SS {
-                    let p = ((x as f32 + (sx as f32 + 0.5) / SS as f32) * unit, (y as f32 + (sy as f32 + 0.5) / SS as f32) * unit);
+                    let p = (
+                        (x as f32 + (sx as f32 + 0.5) / SS as f32) * unit,
+                        (y as f32 + (sy as f32 + 0.5) / SS as f32) * unit,
+                    );
                     sum += shade(look, p);
                 }
             }

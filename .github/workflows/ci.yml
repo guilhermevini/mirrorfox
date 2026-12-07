@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  extensions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax-check extension scripts
+        run: for f in extensions/*/background.js; do node --check "$f"; done
+      - name: Validate manifests
+        run: for f in extensions/*/manifest.json; do python3 -m json.tool "$f" > /dev/null; done
+      - name: Lint the Firefox extension
+        run: npx --yes web-ext@10.8.0 lint --source-dir extensions/firefox
+      - name: Check shell scripts parse
+        run: for f in scripts/*.sh; do bash -n "$f"; done

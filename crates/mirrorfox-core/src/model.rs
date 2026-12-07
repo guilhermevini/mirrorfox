@@ -13,11 +13,21 @@ pub struct Node {
 
 impl Node {
     pub fn folder(id: &str, title: &str, children: Vec<Node>) -> Self {
-        Node { id: id.into(), title: title.into(), url: None, children }
+        Node {
+            id: id.into(),
+            title: title.into(),
+            url: None,
+            children,
+        }
     }
 
     pub fn bookmark(id: &str, title: &str, url: &str) -> Self {
-        Node { id: id.into(), title: title.into(), url: Some(url.into()), children: vec![] }
+        Node {
+            id: id.into(),
+            title: title.into(),
+            url: Some(url.into()),
+            children: vec![],
+        }
     }
 
     pub fn is_folder(&self) -> bool {
@@ -34,8 +44,22 @@ impl Node {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
-    Create { parent: String, index: usize, node: Node },
-    Update { id: String, title: String, url: Option<String> },
-    Move { id: String, parent: String, index: usize },
-    Remove { id: String },
+    Create {
+        parent: String,
+        index: usize,
+        node: Node,
+    },
+    Update {
+        id: String,
+        title: String,
+        url: Option<String>,
+    },
+    Move {
+        id: String,
+        parent: String,
+        index: usize,
+    },
+    Remove {
+        id: String,
+    },
 }

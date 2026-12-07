@@ -16,9 +16,13 @@ pub enum Status {
     Waiting(Vec<Browser>),
     Syncing,
     /// Firefox matches Chrome; `changes` = ops applied in the cycle that just ended.
-    InSync { changes: usize },
+    InSync {
+        changes: usize,
+    },
     /// First sync would delete Firefox bookmarks that aren't in Chrome.
-    NeedsConfirm { removals: usize },
+    NeedsConfirm {
+        removals: usize,
+    },
     Error(String),
 }
 
@@ -38,6 +42,8 @@ pub enum Out {
     Status(Status),
     /// Persist [`Persisted`] (call `Engine::persisted`).
     Save,
+    /// Something worth writing to the log.
+    Log(String),
 }
 
 /// What survives restarts.
@@ -182,7 +188,10 @@ impl Engine {
             (Browser::Firefox, ToApp::Tree { root }) if self.phase == Phase::WantFirefox => {
                 self.plan(&root, out);
             }
-            (Browser::Firefox, ToApp::Applied { created }) => {
+            (Browser::Firefox, ToApp::Applied { created, failed }) => {
+                for f in failed {
+                    out.push(Out::Log(format!("Firefox could not apply an operation: {f}")));
+                }
                 // Always keep the new ids, even if the cycle was interrupted:
                 // forgetting them would make the next diff create duplicates.
                 self.state.map.extend(created);
@@ -227,8 +236,14 @@ impl Engine {
         }
         self.rounds += 1;
         if self.rounds > MAX_ROUNDS {
+            out.push(Out::Log(format!(
+                "still {} differences after {MAX_ROUNDS} rounds: {ops:?}",
+                ops.len()
+            )));
             self.phase = Phase::Idle;
-            out.push(Out::Status(Status::Error("Firefox did not converge with Chrome".into())));
+            out.push(Out::Status(Status::Error(
+                "Firefox did not converge with Chrome".into(),
+            )));
             return;
         }
         let removals = ops.iter().filter(|o| matches!(o, Op::Remove { .. })).count();
@@ -305,11 +320,23 @@ mod tests {
     use std::collections::HashMap;
 
     fn chrome_tree() -> Node {
-        Node::folder(CHROME_ROOT, "", vec![Node::folder(CHROME_BAR, "Bar", vec![Node::bookmark("c1", "A", "https://a")])])
+        Node::folder(
+            CHROME_ROOT,
+            "",
+            vec![Node::folder(
+                CHROME_BAR,
+                "Bar",
+                vec![Node::bookmark("c1", "A", "https://a")],
+            )],
+        )
     }
 
     fn ff_tree(children: Vec<Node>) -> Node {
-        Node::folder("root________", "", vec![Node::folder("toolbar_____", "Toolbar", children)])
+        Node::folder(
+            "root________",
+            "",
+            vec![Node::folder("toolbar_____", "Toolbar", children)],
+        )
     }
 
     fn connected() -> Engine {
@@ -320,7 +347,9 @@ mod tests {
     }
 
     fn sent(out: &[Out]) -> Vec<(Browser, &ToBrowser)> {
-        out.iter().filter_map(|o| if let Out::Send(b, m) = o { Some((*b, m)) } else { None }).collect()
+        out.iter()
+            .filter_map(|o| if let Out::Send(b, m) = o { Some((*b, m)) } else { None })
+            .collect()
     }
 
     /// Drives a connected engine up to the point where it sent an Apply.
@@ -351,12 +380,23 @@ mod tests {
         assert!(matches!(sent(&out)[0], (Browser::Firefox, ToBrowser::Apply { .. })));
 
         let created = HashMap::from([("c1".to_string(), "f1".to_string())]);
-        let out = e.handle(Event::Msg(Browser::Firefox, ToApp::Applied { created }));
+        let out = e.handle(Event::Msg(
+            Browser::Firefox,
+            ToApp::Applied {
+                created,
+                failed: vec![],
+            },
+        ));
         assert!(out.contains(&Out::Save));
         assert_eq!(sent(&out), vec![(Browser::Firefox, &ToBrowser::RequestTree)]);
 
         // Verification pass: Firefox now matches, so we're in sync.
-        let out = e.handle(Event::Msg(Browser::Firefox, ToApp::Tree { root: ff_tree(vec![Node::bookmark("f1", "A", "https://a")]) }));
+        let out = e.handle(Event::Msg(
+            Browser::Firefox,
+            ToApp::Tree {
+                root: ff_tree(vec![Node::bookmark("f1", "A", "https://a")]),
+            },
+        ));
         assert!(out.contains(&Out::Status(Status::InSync { changes: 1 })));
         assert!(e.persisted().onboarded);
     }
@@ -392,10 +432,21 @@ mod tests {
         let out = e.handle(Event::SyncNow);
         assert!(sent(&out).is_empty());
         let created = HashMap::from([("c1".to_string(), "f1".to_string())]);
-        e.handle(Event::Msg(Browser::Firefox, ToApp::Applied { created }));
+        e.handle(Event::Msg(
+            Browser::Firefox,
+            ToApp::Applied {
+                created,
+                failed: vec![],
+            },
+        ));
         assert_eq!(e.persisted().map.get("c1"), Some(&"f1".to_string()));
         // After verifying, the queued cycle runs.
-        let out = e.handle(Event::Msg(Browser::Firefox, ToApp::Tree { root: ff_tree(vec![Node::bookmark("f1", "A", "https://a")]) }));
+        let out = e.handle(Event::Msg(
+            Browser::Firefox,
+            ToApp::Tree {
+                root: ff_tree(vec![Node::bookmark("f1", "A", "https://a")]),
+            },
+        ));
         assert_eq!(sent(&out), vec![(Browser::Chrome, &ToBrowser::RequestTree)]);
     }
 
@@ -405,7 +456,13 @@ mod tests {
         until_apply(&mut e, ff_tree(vec![]));
         e.handle(Event::Msg(Browser::Chrome, ToApp::Error { message: "boom".into() }));
         let created = HashMap::from([("c1".to_string(), "f1".to_string())]);
-        let out = e.handle(Event::Msg(Browser::Firefox, ToApp::Applied { created }));
+        let out = e.handle(Event::Msg(
+            Browser::Firefox,
+            ToApp::Applied {
+                created,
+                failed: vec![],
+            },
+        ));
         assert!(out.contains(&Out::Save));
         assert_eq!(e.persisted().map.get("c1"), Some(&"f1".to_string()));
     }
@@ -439,9 +496,19 @@ mod tests {
     #[test]
     fn later_batches_get_placeholders_resolved() {
         let mut e = connected();
-        e.phase = Phase::Applying(vec![vec![Op::Create { parent: "new:c9".into(), index: 0, node: Node::bookmark("c10", "x", "https://x") }]]);
+        e.phase = Phase::Applying(vec![vec![Op::Create {
+            parent: "new:c9".into(),
+            index: 0,
+            node: Node::bookmark("c10", "x", "https://x"),
+        }]]);
         let created = HashMap::from([("c9".to_string(), "f9".to_string())]);
-        let out = e.handle(Event::Msg(Browser::Firefox, ToApp::Applied { created }));
+        let out = e.handle(Event::Msg(
+            Browser::Firefox,
+            ToApp::Applied {
+                created,
+                failed: vec![],
+            },
+        ));
         match sent(&out)[0] {
             (_, ToBrowser::Apply { ops }) => assert!(matches!(&ops[0], Op::Create { parent, .. } if parent == "f9")),
             other => panic!("unexpected {other:?}"),
@@ -451,7 +518,11 @@ mod tests {
     #[test]
     fn batches_split_by_size() {
         let ops: Vec<Op> = (0..30_000)
-            .map(|i| Op::Create { parent: "p".into(), index: i, node: Node::bookmark(&format!("c{i}"), "title", "https://example.com/some/path") })
+            .map(|i| Op::Create {
+                parent: "p".into(),
+                index: i,
+                node: Node::bookmark(&format!("c{i}"), "title", "https://example.com/some/path"),
+            })
             .collect();
         let batches = batch(ops).unwrap();
         assert!(batches.len() > 1);

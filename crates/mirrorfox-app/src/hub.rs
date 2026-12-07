@@ -14,6 +14,7 @@ use std::thread;
 use mirrorfox_core::protocol::{Browser, ToApp, ToBrowser};
 
 use crate::engine::{Engine, Event, Out, Persisted, Status};
+use crate::log::log;
 
 type StatusFn = Box<dyn Fn(Status) + Send + Sync>;
 
@@ -53,11 +54,15 @@ impl Hub {
                         let _ = tx.send(msg);
                     }
                 }
-                Out::Status(s) => (self.on_status)(s),
+                Out::Status(s) => {
+                    log!("status: {s:?}");
+                    (self.on_status)(s)
+                }
+                Out::Log(msg) => log!("{msg}"),
                 Out::Save => {
                     let data = serde_json::to_vec_pretty(engine.persisted()).unwrap_or_default();
                     if let Err(e) = write_atomic(&self.state_path, &data) {
-                        eprintln!("mirrorfox: could not save state: {e}");
+                        log!("could not save state: {e}");
                     }
                 }
             }
@@ -72,7 +77,10 @@ impl Hub {
             fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
         }
         if UnixStream::connect(path).is_ok() {
-            return Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, "Mirrorfox is already running"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AddrInUse,
+                "Mirrorfox is already running",
+            ));
         }
         let _ = fs::remove_file(path); // stale socket from a previous run
         let listener = UnixListener::bind(path)?;
@@ -92,7 +100,11 @@ impl Hub {
         let mut lines = BufReader::new(stream).lines();
 
         // The first message must identify the browser.
-        let browser = match lines.next().and_then(|l| l.ok()).and_then(|l| serde_json::from_str::<ToApp>(&l).ok()) {
+        let browser = match lines
+            .next()
+            .and_then(|l| l.ok())
+            .and_then(|l| serde_json::from_str::<ToApp>(&l).ok())
+        {
             Some(ToApp::Hello { browser }) => browser,
             _ => return,
         };
@@ -104,9 +116,12 @@ impl Hub {
             *n
         };
         self.conns.lock().unwrap().insert(browser, (id, tx));
+        log!("{browser:?} connected");
         thread::spawn(move || {
             for msg in rx {
-                let Ok(mut line) = serde_json::to_vec(&msg) else { continue };
+                let Ok(mut line) = serde_json::to_vec(&msg) else {
+                    continue;
+                };
                 line.push(b'\n');
                 if writer.write_all(&line).is_err() {
                     break;
@@ -118,7 +133,7 @@ impl Hub {
         for line in lines.map_while(Result::ok) {
             match serde_json::from_str::<ToApp>(&line) {
                 Ok(msg) => self.dispatch(Event::Msg(browser, msg)),
-                Err(e) => eprintln!("mirrorfox: bad message from {browser:?}: {e}"),
+                Err(e) => log!("bad message from {browser:?}: {e}"),
             }
         }
 
@@ -127,6 +142,7 @@ impl Hub {
         if conns.get(&browser).is_some_and(|(cid, _)| *cid == id) {
             conns.remove(&browser);
             drop(conns);
+            log!("{browser:?} disconnected");
             self.dispatch(Event::Disconnected(browser));
         }
     }

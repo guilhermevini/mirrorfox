@@ -33,7 +33,7 @@ scripts/install.sh --launch-agent   # builds, installs, registers native hosts, 
 Then load the two extensions (they only need to be loaded once):
 
 - **Chrome**: open `chrome://extensions`, turn on *Developer mode*, *Load unpacked*, and pick `extensions/chrome`. Its ID is fixed (`extensions/chrome/EXTENSION_ID`), which is what the native host manifest allows.
-- **Firefox**: open `about:debugging#/runtime/this-firefox`, *Load Temporary Add-on*, and pick `extensions/firefox/manifest.json`. Temporary add-ons are removed when Firefox quits. For a permanent install, sign the extension as *unlisted* with [`web-ext sign`](https://extensionworkshop.com/documentation/develop/web-ext-command-reference/#web-ext-sign), or use Firefox Developer Edition / Nightly with `xpinstall.signatures.required` set to `false`.
+- **Firefox**: for a quick try, open `about:debugging#/runtime/this-firefox`, *Load Temporary Add-on*, and pick `extensions/firefox/manifest.json`. Temporary add-ons are removed when Firefox quits; see [Permanent Firefox install](#permanent-firefox-install) to keep it.
 
 The fox in the menu bar shows what's going on:
 
@@ -49,6 +49,24 @@ The fox in the menu bar shows what's going on:
 
 To remove everything: `scripts/uninstall.sh`.
 
+### Permanent Firefox install
+
+Firefox only keeps add-ons signed by Mozilla. Signing as *unlisted* is free and doesn't publish anything on the add-ons store:
+
+1. Create an account at [addons.mozilla.org](https://addons.mozilla.org) and generate API credentials at [addons.mozilla.org/developers/addon/api/key](https://addons.mozilla.org/developers/addon/api/key/).
+2. Run:
+   ```sh
+   WEB_EXT_API_KEY=user:... WEB_EXT_API_SECRET=... scripts/sign-firefox.sh
+   ```
+3. Drag the `.xpi` from `dist/` onto a Firefox window and accept. Remove the temporary copy from `about:debugging` if it's still loaded.
+
+Each new signature needs a higher `version` in `extensions/firefox/manifest.json`.
+
+### Troubleshooting
+
+- The menu's *Show log* opens `~/Library/Logs/Mirrorfox.log`: connections, every status change, and any bookmark Firefox refused to change.
+- A faded fox means a browser isn't connected: check that its extension is loaded, and look at the extension's console (`chrome://extensions` > *service worker*; `about:debugging` > *Inspect*).
+
 ## How the sync works
 
 - Chrome → Firefox only. If you edit bookmarks in Firefox, Mirrorfox notices and puts Chrome's version back.
@@ -60,6 +78,5 @@ To remove everything: `scripts/uninstall.sh`.
 ## Planned
 
 - [ ] Verify against real Chrome and Firefox, fix whatever turns up
-- [ ] Per-operation error reporting from the Firefox extension
-- [ ] Prebuilt, signed releases (`.app` bundle, signed Firefox add-on)
+- [ ] Prebuilt releases (`.app` bundle, signed Firefox add-on attached to GitHub releases)
 - [ ] Other Chromium browsers (Brave, Edge) as the source

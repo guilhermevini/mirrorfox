@@ -55,7 +55,11 @@ pub fn diff(chrome: &Node, firefox: &Node, map: &IdMap) -> Vec<Op> {
     collect_kept(chrome, map, &mut kept);
 
     let mut ops = Vec::new();
-    let mut state = State { map, ff_nodes: &ff_nodes, children: ff_children };
+    let mut state = State {
+        map,
+        ff_nodes: &ff_nodes,
+        children: ff_children,
+    };
 
     // Top level: only descend into mapped pairs.
     let mut top_ids = Vec::new();
@@ -88,16 +92,28 @@ impl State<'_> {
         let targets: Vec<Option<String>> = chrome_folder
             .children
             .iter()
-            .map(|c| self.map.get(&c.id).filter(|id| self.ff_nodes.contains_key(id.as_str())).cloned())
+            .map(|c| {
+                self.map
+                    .get(&c.id)
+                    .filter(|id| self.ff_nodes.contains_key(id.as_str()))
+                    .cloned()
+            })
             .collect();
 
         // Targets already in this folder, in their current order, as target positions.
-        let target_pos: HashMap<&str, usize> =
-            targets.iter().enumerate().filter_map(|(i, t)| t.as_deref().map(|id| (id, i))).collect();
+        let target_pos: HashMap<&str, usize> = targets
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| t.as_deref().map(|id| (id, i)))
+            .collect();
         let current: Vec<usize> = self
             .children
             .get(ff_folder)
-            .map(|list| list.iter().filter_map(|id| target_pos.get(id.as_str()).copied()).collect())
+            .map(|list| {
+                list.iter()
+                    .filter_map(|id| target_pos.get(id.as_str()).copied())
+                    .collect()
+            })
             .unwrap_or_default();
         let stable: HashSet<usize> = longest_increasing(&current).into_iter().collect();
 
@@ -107,8 +123,15 @@ impl State<'_> {
                 None => {
                     let new_id = placeholder(&child.id);
                     let index = self.insert_after(ff_folder, prev.as_deref(), &new_id);
-                    let shallow = Node { children: vec![], ..child.clone() };
-                    ops.push(Op::Create { parent: ff_folder.into(), index, node: shallow });
+                    let shallow = Node {
+                        children: vec![],
+                        ..child.clone()
+                    };
+                    ops.push(Op::Create {
+                        parent: ff_folder.into(),
+                        index,
+                        node: shallow,
+                    });
                     if child.is_folder() {
                         self.sync_folder(child, &new_id, ops);
                     }
@@ -118,11 +141,19 @@ impl State<'_> {
                     if !stable.contains(&i) {
                         self.detach(ff_id);
                         let index = self.insert_after(ff_folder, prev.as_deref(), ff_id);
-                        ops.push(Op::Move { id: ff_id.clone(), parent: ff_folder.into(), index });
+                        ops.push(Op::Move {
+                            id: ff_id.clone(),
+                            parent: ff_folder.into(),
+                            index,
+                        });
                     }
                     let ff = self.ff_nodes[ff_id.as_str()];
                     if ff.title != child.title || ff.url != child.url {
-                        ops.push(Op::Update { id: ff_id.clone(), title: child.title.clone(), url: child.url.clone() });
+                        ops.push(Op::Update {
+                            id: ff_id.clone(),
+                            title: child.title.clone(),
+                            url: child.url.clone(),
+                        });
                     }
                     if child.is_folder() {
                         self.sync_folder(child, ff_id, ops);
@@ -188,7 +219,11 @@ fn remove_stale(folder: &str, children: &HashMap<String, Vec<String>>, kept: &Ha
     }
 }
 
-fn index_firefox<'a>(node: &'a Node, nodes: &mut HashMap<&'a str, &'a Node>, children: &mut HashMap<String, Vec<String>>) {
+fn index_firefox<'a>(
+    node: &'a Node,
+    nodes: &mut HashMap<&'a str, &'a Node>,
+    children: &mut HashMap<String, Vec<String>>,
+) {
     nodes.insert(&node.id, node);
     children.insert(node.id.clone(), node.children.iter().map(|c| c.id.clone()).collect());
     for c in &node.children {
@@ -232,7 +267,11 @@ mod tests {
         let (c, f, m) = roots(vec![b("c1", "https://a")], vec![]);
         assert_eq!(
             diff(&c, &f, &m),
-            vec![Op::Create { parent: "toolbar".into(), index: 0, node: b("c1", "https://a") }]
+            vec![Op::Create {
+                parent: "toolbar".into(),
+                index: 0,
+                node: b("c1", "https://a")
+            }]
         );
     }
 
@@ -243,45 +282,85 @@ mod tests {
         assert_eq!(
             diff(&c, &f, &m),
             vec![
-                Op::Create { parent: "toolbar".into(), index: 0, node: Node::folder("c1", "Work", vec![]) },
-                Op::Create { parent: "new:c1".into(), index: 0, node: b("c2", "https://a") },
+                Op::Create {
+                    parent: "toolbar".into(),
+                    index: 0,
+                    node: Node::folder("c1", "Work", vec![])
+                },
+                Op::Create {
+                    parent: "new:c1".into(),
+                    index: 0,
+                    node: b("c2", "https://a")
+                },
             ]
         );
     }
 
     #[test]
     fn existing_bookmark_moved_into_new_folder_is_moved_not_duplicated() {
-        let (c, f, mut m) = roots(vec![Node::folder("c1", "New", vec![b("c2", "https://a")])], vec![b("f2", "https://a")]);
+        let (c, f, mut m) = roots(
+            vec![Node::folder("c1", "New", vec![b("c2", "https://a")])],
+            vec![b("f2", "https://a")],
+        );
         m.insert("c2".into(), "f2".into());
         assert_eq!(
             diff(&c, &f, &m),
             vec![
-                Op::Create { parent: "toolbar".into(), index: 0, node: Node::folder("c1", "New", vec![]) },
-                Op::Move { id: "f2".into(), parent: "new:c1".into(), index: 0 },
+                Op::Create {
+                    parent: "toolbar".into(),
+                    index: 0,
+                    node: Node::folder("c1", "New", vec![])
+                },
+                Op::Move {
+                    id: "f2".into(),
+                    parent: "new:c1".into(),
+                    index: 0
+                },
             ]
         );
     }
 
     #[test]
     fn resolves_placeholders_from_the_map() {
-        let mut ops = vec![Op::Move { id: "f2".into(), parent: "new:c1".into(), index: 0 }];
+        let mut ops = vec![Op::Move {
+            id: "f2".into(),
+            parent: "new:c1".into(),
+            index: 0,
+        }];
         resolve_placeholders(&mut ops, &IdMap::from([("c1".into(), "f9".into())]));
-        assert_eq!(ops, vec![Op::Move { id: "f2".into(), parent: "f9".into(), index: 0 }]);
+        assert_eq!(
+            ops,
+            vec![Op::Move {
+                id: "f2".into(),
+                parent: "f9".into(),
+                index: 0
+            }]
+        );
     }
 
     #[test]
     fn updates_title_and_url() {
-        let (c, f, mut m) = roots(vec![Node::bookmark("c1", "New", "https://new")], vec![Node::bookmark("f1", "Old", "https://old")]);
+        let (c, f, mut m) = roots(
+            vec![Node::bookmark("c1", "New", "https://new")],
+            vec![Node::bookmark("f1", "Old", "https://old")],
+        );
         m.insert("c1".into(), "f1".into());
         assert_eq!(
             diff(&c, &f, &m),
-            vec![Op::Update { id: "f1".into(), title: "New".into(), url: Some("https://new".into()) }]
+            vec![Op::Update {
+                id: "f1".into(),
+                title: "New".into(),
+                url: Some("https://new".into())
+            }]
         );
     }
 
     #[test]
     fn removes_bookmarks_deleted_in_chrome_and_unknown_to_chrome() {
-        let (c, f, mut m) = roots(vec![b("c1", "https://a")], vec![b("f1", "https://a"), b("f2", "https://b")]);
+        let (c, f, mut m) = roots(
+            vec![b("c1", "https://a")],
+            vec![b("f1", "https://a"), b("f2", "https://b")],
+        );
         m.insert("c1".into(), "f1".into());
         // f2 is unmapped: Firefox must mirror Chrome, so it goes away.
         let ops = diff(&c, &f, &m);
@@ -313,7 +392,11 @@ mod tests {
         assert_eq!(
             ops,
             vec![
-                Op::Move { id: "f1".into(), parent: "toolbar".into(), index: 0 },
+                Op::Move {
+                    id: "f1".into(),
+                    parent: "toolbar".into(),
+                    index: 0
+                },
                 Op::Remove { id: "fold".into() },
             ]
         );
@@ -329,7 +412,11 @@ mod tests {
     #[test]
     fn leaves_unmapped_firefox_top_level_folders_alone() {
         let chrome = Node::folder("0", "", vec![]);
-        let ff = Node::folder("root", "", vec![Node::folder("menu", "Menu", vec![b("f1", "https://a")])]);
+        let ff = Node::folder(
+            "root",
+            "",
+            vec![Node::folder("menu", "Menu", vec![b("f1", "https://a")])],
+        );
         let map = IdMap::from([("0".into(), "root".into())]);
         assert!(diff(&chrome, &ff, &map).is_empty());
     }

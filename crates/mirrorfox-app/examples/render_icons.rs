@@ -39,7 +39,12 @@ fn main() {
     let out = std::path::PathBuf::from(args.next().expect("out dir"));
     let size: u32 = args.next().map(|s| s.parse().unwrap()).unwrap_or(icons::SIZE);
     std::fs::create_dir_all(&out).unwrap();
-    let mut looks = vec![("normal", Look::Normal), ("faded", Look::Faded), ("badge", Look::Badge), ("alert", Look::Alert)];
+    let mut looks = vec![
+        ("normal", Look::Normal),
+        ("faded", Look::Faded),
+        ("badge", Look::Badge),
+        ("alert", Look::Alert),
+    ];
     for n in 0..SPIN_FRAMES {
         looks.push((Box::leak(format!("spin{n:02}").into_boxed_str()), Look::Spin(n)));
     }

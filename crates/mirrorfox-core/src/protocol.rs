@@ -20,17 +20,28 @@ pub enum Browser {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToApp {
     /// First message on every connection.
-    Hello { browser: Browser },
+    Hello {
+        browser: Browser,
+    },
     /// Full bookmark tree snapshot. Chrome sends a synthetic root whose
     /// children are named after `folderType` (see `CHROME_BAR` etc.); Firefox
     /// sends its real tree.
-    Tree { root: Node },
+    Tree {
+        root: Node,
+    },
     /// Bookmarks changed in the browser; the app runs a sync cycle. From
     /// Firefox it means the mirror was edited by hand.
     Changed,
-    /// Result of an `Apply`: Chrome id -> Firefox id for every node that was created.
-    Applied { created: HashMap<String, String> },
-    Error { message: String },
+    /// Result of an `Apply`: Chrome id -> Firefox id for every node that was
+    /// created, plus a description of each op that failed.
+    Applied {
+        created: HashMap<String, String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        failed: Vec<String>,
+    },
+    Error {
+        message: String,
+    },
 }
 
 /// App -> extension.
@@ -39,7 +50,9 @@ pub enum ToApp {
 pub enum ToBrowser {
     RequestTree,
     /// Firefox only: apply these ops in order (see [`Op`] for provisional ids).
-    Apply { ops: Vec<Op> },
+    Apply {
+        ops: Vec<Op>,
+    },
 }
 
 #[cfg(test)]
@@ -48,8 +61,13 @@ mod tests {
 
     #[test]
     fn wire_format_is_stable() {
-        let m = ToApp::Hello { browser: Browser::Chrome };
-        assert_eq!(serde_json::to_string(&m).unwrap(), r#"{"type":"hello","browser":"chrome"}"#);
+        let m = ToApp::Hello {
+            browser: Browser::Chrome,
+        };
+        assert_eq!(
+            serde_json::to_string(&m).unwrap(),
+            r#"{"type":"hello","browser":"chrome"}"#
+        );
         let m: ToBrowser = serde_json::from_str(r#"{"type":"request_tree"}"#).unwrap();
         assert_eq!(m, ToBrowser::RequestTree);
     }
