@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "Mirrorfox (Firefox side)",
+  "description": "Receives bookmarks from the Mirrorfox menu bar app and mirrors Chrome's bookmarks into Firefox.",
+  "version": "0.1.0",
+  "browser_specific_settings": {
+    "gecko": { "id": "mirrorfox@mirrorfox.dev", "strict_min_version": "109.0" }
+  },
+  "permissions": ["bookmarks", "nativeMessaging"],
+  "background": { "scripts": ["background.js"] }
+}

@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Mirrorfox (Chrome side)",
+  "description": "Sends your Chrome bookmarks to the Mirrorfox menu bar app, which mirrors them into Firefox.",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3L3tUG1QnTvGjKWMI7J7n9FATgQuFjfRh5iEfQjUxW51tuBx8xckmy+UMRvsGVLHkZ4l4EoVFhlJzzwwh+wbl1AkrIEdanwBq11X3U/V6VTi5uDlgHp81aBPQDQvE0s8Ckx2+P1v2JKRFVE9L+/VZarTGnRZvuNXBwxNnjyKnoOAFY3chabFcdsilMmeg0inNOqcu8rxySHOne88+doxcsj31nvp52jmiiUb0X/RQzmMGQsOAu5Pn6sX4aD7e4b0OP9wW13G+/E9/YtyDWRtn7iHcyXFD0DOeuy7LrsomnMDNKWv7Gm2MDDh9FuZwKIJZFm+nUdKTOsC5uuo3yVxRQIDAQAB",
+  "permissions": ["bookmarks", "nativeMessaging", "alarms"],
+  "background": { "service_worker": "background.js" }
+}

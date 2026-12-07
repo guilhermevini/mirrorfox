@@ -4,7 +4,7 @@ A macOS menu bar app, written in Rust, that **mirrors your Chrome bookmarks into
 
 Chrome is the source of truth. Firefox only reflects it: changes flow one way, Chrome → Firefox.
 
-> Status: early design. Nothing works yet.
+> Status: early. The pieces are built and tested individually (core, host relay, app, and the host-to-app path end to end), but the browser extensions have not been exercised in real browsers yet. Expect rough edges.
 
 ## How it works
 
@@ -20,16 +20,35 @@ Each browser launches its own tiny `mirrorfox-host` relay (browsers start native
 - The app keeps a local mapping of Chrome IDs to Firefox IDs and computes the diff.
 - The menu bar icon shows sync status and offers "Sync now".
 
+## Install
+
+Requires macOS and a [Rust toolchain](https://rustup.rs).
+
+```sh
+git clone https://github.com/guilhermevini/mirrorfox
+cd mirrorfox
+scripts/install.sh --launch-agent   # builds, installs, registers native hosts, starts at login
+```
+
+Then load the two extensions (they only need to be loaded once):
+
+- **Chrome**: open `chrome://extensions`, turn on *Developer mode*, *Load unpacked*, and pick `extensions/chrome`. Its ID is fixed (`extensions/chrome/EXTENSION_ID`), which is what the native host manifest allows.
+- **Firefox**: open `about:debugging#/runtime/this-firefox`, *Load Temporary Add-on*, and pick `extensions/firefox/manifest.json`. Temporary add-ons are removed when Firefox quits. For a permanent install, sign the extension as *unlisted* with [`web-ext sign`](https://extensionworkshop.com/documentation/develop/web-ext-command-reference/#web-ext-sign), or use Firefox Developer Edition / Nightly with `xpinstall.signatures.required` set to `false`.
+
+The menu bar icon shows the status. **The first sync asks before deleting** anything that exists in Firefox but not in Chrome.
+
+To remove everything: `scripts/uninstall.sh`.
+
+## How the sync works
+
+- Chrome → Firefox only. Anything you change in Firefox is overwritten on the next sync.
+- Top-level folders are paired: Bookmarks bar ↔ Bookmarks Toolbar, Other bookmarks ↔ Other Bookmarks, Mobile ↔ Mobile. Firefox's *Bookmarks Menu* is left alone.
+- Firefox separators are removed (Chrome has none).
+
 ## Planned
 
-- [x] `mirrorfox-core`: tree model, one-way diff, wire protocol
-- [x] `mirrorfox-host`: native messaging relay
-- [x] `mirrorfox-app`: menu bar app, socket server, ID mapping, sync state machine (first sync asks before deleting Firefox-only bookmarks)
-- [ ] Chrome extension (reads the bookmark tree and streams changes)
-- [ ] Firefox extension (applies changes)
-- [ ] Folder mapping (Bookmarks bar ↔ Bookmarks Toolbar, Other bookmarks ↔ Other Bookmarks)
-- [ ] LaunchAgent to start at login
-
-## License
-
-[MIT](LICENSE). Free for anyone to use, modify and redistribute.
+- [ ] Verify against real Chrome and Firefox, fix whatever turns up
+- [ ] Per-operation error reporting from the Firefox extension
+- [ ] Very large folders (> ~800 KB) are rejected today; send them in pieces
+- [ ] Prebuilt, signed releases (`.app` bundle, signed Firefox add-on)
+- [ ] Other Chromium browsers (Brave, Edge) as the source
