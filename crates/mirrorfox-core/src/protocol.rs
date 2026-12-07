@@ -21,9 +21,12 @@ pub enum Browser {
 pub enum ToApp {
     /// First message on every connection.
     Hello { browser: Browser },
-    /// Full bookmark tree snapshot (root node with the top-level folders).
+    /// Full bookmark tree snapshot. Chrome sends a synthetic root whose
+    /// children are named after `folderType` (see `CHROME_BAR` etc.); Firefox
+    /// sends its real tree.
     Tree { root: Node },
-    /// Something changed in the browser (Chrome only); the app will re-request the tree.
+    /// Bookmarks changed in the browser; the app runs a sync cycle. From
+    /// Firefox it means the mirror was edited by hand.
     Changed,
     /// Result of an `Apply`: Chrome id -> Firefox id for every node that was created.
     Applied { created: HashMap<String, String> },
@@ -35,7 +38,7 @@ pub enum ToApp {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToBrowser {
     RequestTree,
-    /// Firefox only: apply these ops in order.
+    /// Firefox only: apply these ops in order (see [`Op`] for provisional ids).
     Apply { ops: Vec<Op> },
 }
 

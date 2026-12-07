@@ -41,14 +41,15 @@ To remove everything: `scripts/uninstall.sh`.
 
 ## How the sync works
 
-- Chrome → Firefox only. Anything you change in Firefox is overwritten on the next sync.
-- Top-level folders are paired: Bookmarks bar ↔ Bookmarks Toolbar, Other bookmarks ↔ Other Bookmarks, Mobile ↔ Mobile. Firefox's *Bookmarks Menu* is left alone.
+- Chrome → Firefox only. If you edit bookmarks in Firefox, Mirrorfox notices and puts Chrome's version back.
+- Top-level folders are paired by type: Bookmarks bar ↔ Bookmarks Toolbar, Other bookmarks ↔ Other Bookmarks, Mobile ↔ Mobile. If Chrome keeps both local and Google-account bookmarks, the two folders of each type are merged (account first). Admin-managed bookmarks and Firefox's *Bookmarks Menu* are left alone.
+- Bookmarks that already exist in Firefox with the same URL (or folders with the same title) in the same place are reused, not recreated.
+- Moving a bookmark in Chrome moves it in Firefox (one operation, not a delete and re-create).
 - Firefox separators are removed (Chrome has none).
 
 ## Planned
 
 - [ ] Verify against real Chrome and Firefox, fix whatever turns up
 - [ ] Per-operation error reporting from the Firefox extension
-- [ ] Very large folders (> ~800 KB) are rejected today; send them in pieces
 - [ ] Prebuilt, signed releases (`.app` bundle, signed Firefox add-on)
 - [ ] Other Chromium browsers (Brave, Edge) as the source

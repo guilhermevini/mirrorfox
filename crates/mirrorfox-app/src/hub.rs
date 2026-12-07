@@ -41,17 +41,11 @@ impl Hub {
     }
 
     pub fn dispatch(&self, ev: Event) {
-        let (outs, snapshot) = {
-            let mut engine = self.engine.lock().unwrap();
-            let outs = engine.handle(ev);
-            let snapshot = outs.contains(&Out::Save).then(|| engine.persisted().clone());
-            (outs, snapshot)
-        };
-        if let Some(p) = snapshot {
-            if let Err(e) = write_atomic(&self.state_path, &serde_json::to_vec_pretty(&p).unwrap_or_default()) {
-                eprintln!("mirrorfox: could not save state: {e}");
-            }
-        }
+        // Handle and execute under one lock so that outputs from concurrent
+        // events (status updates, sends) keep their order. Nothing in here
+        // blocks: sends go to channels and statuses to the event loop proxy.
+        let mut engine = self.engine.lock().unwrap();
+        let outs = engine.handle(ev);
         for out in outs {
             match out {
                 Out::Send(b, msg) => {
@@ -60,16 +54,25 @@ impl Hub {
                     }
                 }
                 Out::Status(s) => (self.on_status)(s),
-                Out::Save => {}
+                Out::Save => {
+                    let data = serde_json::to_vec_pretty(engine.persisted()).unwrap_or_default();
+                    if let Err(e) = write_atomic(&self.state_path, &data) {
+                        eprintln!("mirrorfox: could not save state: {e}");
+                    }
+                }
             }
         }
     }
 
     /// Binds the socket and serves connections on background threads.
+    /// Fails with `AddrInUse` if another Mirrorfox instance is already running.
     pub fn listen(self: &Arc<Self>, path: &Path) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
             fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        }
+        if UnixStream::connect(path).is_ok() {
+            return Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, "Mirrorfox is already running"));
         }
         let _ = fs::remove_file(path); // stale socket from a previous run
         let listener = UnixListener::bind(path)?;

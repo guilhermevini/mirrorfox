@@ -25,9 +25,12 @@ impl Node {
     }
 }
 
-/// An operation to apply to the Firefox tree. All ids refer to Firefox ids,
-/// except the ids inside a `Create` subtree, which are Chrome ids (so the
-/// caller can record the Chrome id -> Firefox id mapping after creation).
+/// An operation to apply to the Firefox tree, in order.
+///
+/// `id`s are Firefox ids. A `parent` is a Firefox id or a provisional
+/// `new:<chrome id>` naming a node created by an earlier `Create`. In a
+/// `Create`, `node` is shallow (no children) and `node.id` is the Chrome id, so
+/// the applier can report the Chrome id -> Firefox id mapping.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {

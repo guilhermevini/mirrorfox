@@ -9,6 +9,6 @@ mod diff;
 mod model;
 pub mod protocol;
 
-pub use adopt::{adopt, root_pairs};
-pub use diff::{diff, IdMap};
+pub use adopt::{adopt, root_pairs, CHROME_BAR, CHROME_MOBILE, CHROME_OTHER, CHROME_ROOT};
+pub use diff::{diff, placeholder, resolve_placeholders, IdMap, PLACEHOLDER};
 pub use model::{Node, Op};

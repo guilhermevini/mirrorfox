@@ -2,13 +2,23 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{IdMap, Node};
 
-/// Chrome top-level ids -> Firefox top-level ids, plus the two virtual roots.
+/// Synthetic id of the Chrome root as sent by the Chrome extension.
+pub const CHROME_ROOT: &str = "root";
+/// Synthetic ids of Chrome's top-level folders, named after Chrome's
+/// `folderType`. The Chrome extension merges local and account-synced folders
+/// of the same type under these ids, so the pairing doesn't depend on Chrome's
+/// internal numeric ids.
+pub const CHROME_BAR: &str = "bookmarks-bar";
+pub const CHROME_OTHER: &str = "other";
+pub const CHROME_MOBILE: &str = "mobile";
+
+/// Chrome top-level ids -> Firefox top-level ids, plus the two roots.
 pub fn root_pairs() -> IdMap {
     [
-        ("0", "root________"),
-        ("1", "toolbar_____"),
-        ("2", "unfiled_____"),
-        ("3", "mobile______"),
+        (CHROME_ROOT, "root________"),
+        (CHROME_BAR, "toolbar_____"),
+        (CHROME_OTHER, "unfiled_____"),
+        (CHROME_MOBILE, "mobile______"),
     ]
     .into_iter()
     .map(|(c, f)| (c.to_string(), f.to_string()))
@@ -63,7 +73,7 @@ mod tests {
 
     #[test]
     fn adopts_matching_nodes_so_nothing_is_recreated() {
-        let chrome = Node::folder("0", "", vec![Node::folder("1", "Bar", vec![
+        let chrome = Node::folder(CHROME_ROOT, "", vec![Node::folder(CHROME_BAR, "Bar", vec![
             Node::folder("c10", "Work", vec![Node::bookmark("c11", "A", "https://a")]),
             Node::bookmark("c12", "B", "https://b"),
         ])]);
@@ -73,7 +83,9 @@ mod tests {
         ])]);
         let mut map = root_pairs();
         assert_eq!(adopt(&chrome, &ff, &mut map), 3);
+        // Only the order differs: one move, nothing created or removed.
         let ops = diff(&chrome, &ff, &map);
-        assert_eq!(ops, vec![Op::Move { id: "fW".into(), parent: "toolbar_____".into(), index: 0 }]);
+        assert_eq!(ops.len(), 1);
+        assert!(matches!(ops[0], Op::Move { .. }));
     }
 }

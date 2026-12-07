@@ -73,9 +73,17 @@ fn main() {
             let _ = proxy.send_event(UserEvent::Status(s));
         }),
     );
-    if let Err(e) = hub.listen(&mirrorfox_host::socket_path()) {
-        eprintln!("mirrorfox: cannot listen on {}: {e}", mirrorfox_host::socket_path().display());
-        std::process::exit(1);
+    match hub.listen(&mirrorfox_host::socket_path()) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            // Exit successfully so launchd doesn't keep relaunching a duplicate.
+            eprintln!("mirrorfox: already running");
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("mirrorfox: cannot listen on {}: {e}", mirrorfox_host::socket_path().display());
+            std::process::exit(1);
+        }
     }
 
     let status_item = MenuItem::new("Waiting for Chrome and Firefox", false, None);
@@ -118,6 +126,8 @@ fn main() {
                 if e.id == quit_item.id() {
                     tray.take();
                     *control_flow = ControlFlow::Exit;
+                    // Exit code 0 tells launchd (KeepAlive.SuccessfulExit = false) not to restart us.
+                    std::process::exit(0);
                 } else if e.id == sync_item.id() {
                     hub.dispatch(engine::Event::SyncNow);
                 } else if e.id == confirm_item.id() {
